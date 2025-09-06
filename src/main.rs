@@ -1,8 +1,11 @@
 mod list;
+mod table;
 
+use crate::table::table;
 use iced::{
-    self, Element, Length,
-    widget::{Column, column, container, scrollable, text},
+    self, Color, Element, Length, Task,
+    border::Radius,
+    widget::{Column, checkbox, column, container, horizontal_rule, rule, scrollable, text},
 };
 
 fn main() -> iced::Result {
@@ -11,32 +14,43 @@ fn main() -> iced::Result {
 
 #[derive(Debug, Clone, Copy)]
 enum Message {
-    Scroll(scrollable::Viewport),
+    Scroll(scrollable::AbsoluteOffset),
 }
 
 struct Application {
-    items: Vec<MyItem>,
-    offset_y: f32,
+    items: Vec<Todo>,
+    offset: scrollable::AbsoluteOffset,
+    col_header_id: scrollable::Id,
+    body_id: scrollable::Id,
+    columns: Vec<TodoCol>,
 }
 
 impl Application {
-    fn update(&mut self, message: Message) {
+    fn update(&mut self, message: Message) -> Task<Message> {
         match message {
-            Message::Scroll(viewport) => self.offset_y = viewport.absolute_offset().y,
+            Message::Scroll(offset) => {
+                self.offset = offset;
+                scrollable::scroll_to(self.col_header_id.clone(), offset)
+            }
         }
     }
 
     fn view(&self) -> Column<'_, Message> {
-        let content = list::list(item_view)
-            .items(&self.items)
-            .window_height(500.0)
-            .item_height(30.0)
-            .offset_y(self.offset_y)
-            .on_scroll(Message::Scroll);
+        let table = table(
+            self.col_header_id.clone(),
+            self.body_id.clone(),
+            &self.columns,
+            &self.items,
+            Message::Scroll,
+            self.offset,
+        );
         column![
-            text(format!("offset y = {}", self.offset_y)),
+            text(format!(
+                "offset x = {}, y = {}",
+                self.offset.x, self.offset.y
+            )),
             container(text("empty spacing")).style(container::rounded_box),
-            content,
+            table,
         ]
     }
 }
@@ -44,32 +58,78 @@ impl Application {
 impl Default for Application {
     fn default() -> Self {
         Self {
-            offset_y: 0.0,
+            offset: scrollable::AbsoluteOffset::default(),
             items: (0..100000)
-                .map(|i| MyItem {
+                .map(|i| Todo {
                     id: i as usize,
                     title: format!("title {}", i),
+                    done: false,
                 })
                 .collect(),
+            body_id: scrollable::Id::unique(),
+            col_header_id: scrollable::Id::unique(),
+            columns: vec![
+                TodoCol::new("id", 100.0),
+                TodoCol::new("title", 300.0),
+                TodoCol::new("done", 100.0),
+            ],
         }
     }
 }
 
-struct MyItem {
+struct Todo {
     pub id: usize,
     pub title: String,
+    pub done: bool,
 }
 
-fn item_view(index: usize, item: &MyItem) -> Element<'_, Message> {
-    let style = if index % 2 == 0 {
-        container::bordered_box
-    } else {
-        container::dark
-    };
-    container(text(&item.title))
-        // .padding(10)
-        .style(style)
+struct TodoCol {
+    name: String,
+    width: f32,
+}
+
+impl TodoCol {
+    pub fn new<T: AsRef<str>>(name: T, width: f32) -> Self {
+        Self {
+            name: name.as_ref().to_string(),
+            width,
+        }
+    }
+}
+
+impl<'a> table::TableColumn<'a, Todo, Message> for TodoCol {
+    fn header(&self) -> impl Into<Element<'a, Message>> {
+        container(column![
+            container(text(self.name.to_string()))
+                .padding([0, 10])
+                .center_y(Length::Fill),
+            horizontal_rule(3.0)
+        ])
+        .height(Length::Fill)
         .width(Length::Fill)
-        .center_y(Length::Fill)
-        .into()
+    }
+
+    fn cell(&self, row: &'a Todo, _idx: usize) -> impl Into<Element<'a, Message>> {
+        let val: Element<'a, Message> = match self.name.as_str() {
+            "id" => text(row.id.to_string()).into(),
+            "title" => text(row.title.to_string()).into(),
+            "done" => checkbox("ok", row.done).into(),
+            _ => text("undefined").into(),
+        };
+        container(column![
+            container(val).padding([0, 10]).center_y(Length::Fill),
+            horizontal_rule(1).style(|_theme| rule::Style {
+                color: Color::from_rgba(1.0, 1.0, 1.0, 0.05),
+                width: 1,
+                radius: Radius::default(),
+                fill_mode: rule::FillMode::Full,
+            }),
+        ])
+        .height(Length::Fill)
+        .width(Length::Fill)
+    }
+
+    fn width(&self) -> f32 {
+        self.width
+    }
 }

@@ -1,5 +1,5 @@
 use iced::{
-    Element, Length,
+    Element,
     widget::{Scrollable, Space, column, container, keyed_column, scrollable},
 };
 
@@ -8,8 +8,10 @@ pub struct List<'a, Item, Message, View> {
     offset_y: f32,
     window_height: f32,
     item_height: f32,
-    on_scroll: Option<fn(scrollable::Viewport) -> Message>,
+    on_scroll: Option<fn(scrollable::AbsoluteOffset) -> Message>,
     item_view: View,
+    scroll_id: Option<scrollable::Id>,
+    scrollbar: scrollable::Scrollbar,
 }
 
 impl<'a, Item, Message, View> List<'a, Item, Message, View> {
@@ -21,6 +23,8 @@ impl<'a, Item, Message, View> List<'a, Item, Message, View> {
             item_height: 40.0,
             on_scroll: None,
             item_view: view,
+            scroll_id: None,
+            scrollbar: scrollable::Scrollbar::default(),
         }
     }
 
@@ -44,14 +48,14 @@ impl<'a, Item, Message, View> List<'a, Item, Message, View> {
         self
     }
 
-    pub fn on_scroll(mut self, on_scroll: fn(scrollable::Viewport) -> Message) -> Self {
+    pub fn on_scroll(mut self, on_scroll: fn(scrollable::AbsoluteOffset) -> Message) -> Self {
         self.on_scroll = Some(on_scroll);
         self
     }
 
     pub fn on_scroll_optional(
         mut self,
-        on_scroll: Option<fn(scrollable::Viewport) -> Message>,
+        on_scroll: Option<fn(scrollable::AbsoluteOffset) -> Message>,
     ) -> Self {
         self.on_scroll = on_scroll;
         self
@@ -71,6 +75,8 @@ where
             value.item_height,
             value.offset_y,
             value.on_scroll,
+            value.scroll_id,
+            value.scrollbar,
         )
         .into()
     }
@@ -86,7 +92,9 @@ pub fn list_view<'a, Item, Message>(
     window_height: f32,
     item_height: f32,
     offset_y: f32,
-    scroll_message: Option<impl Fn(scrollable::Viewport) -> Message + 'a>,
+    scroll_message: Option<impl Fn(scrollable::AbsoluteOffset) -> Message + 'a>,
+    scroll_id: Option<scrollable::Id>,
+    scrollbar: scrollable::Scrollbar,
 ) -> Scrollable<'a, Message>
 where
     Message: Clone + 'a,
@@ -109,17 +117,25 @@ where
                 )
             }),
     )
-    .width(Length::Fill)
     .into();
 
     let mut s = scrollable(
         column![Space::with_height(start_index * item_height), items_view]
             .height(items.len() as f32 * item_height),
     )
-    .height(window_height);
+    .height(window_height)
+    .direction(scrollable::Direction::Both {
+        vertical: scrollbar,
+        horizontal: scrollbar,
+    });
+
     if let Some(msg) = scroll_message {
-        s = s.on_scroll(msg)
+        s = s.on_scroll(move |v| msg(v.absolute_offset()))
     }
+    if let Some(id) = scroll_id {
+        s = s.id(id)
+    }
+
     s
 }
 
