@@ -1,15 +1,92 @@
 use iced::{
     Element, Length,
-    widget::{Scrollable, Space, column, keyed_column, scrollable},
+    widget::{Scrollable, Space, column, container, keyed_column, scrollable},
 };
+
+pub struct List<'a, Item, Message, View> {
+    items: &'a [Item],
+    offset_y: f32,
+    window_height: f32,
+    item_height: f32,
+    on_scroll: Option<fn(scrollable::Viewport) -> Message>,
+    item_view: View,
+}
+
+impl<'a, Item, Message, View> List<'a, Item, Message, View> {
+    pub fn new(view: View) -> Self {
+        Self {
+            items: &[],
+            offset_y: 0.0,
+            window_height: 300.0,
+            item_height: 40.0,
+            on_scroll: None,
+            item_view: view,
+        }
+    }
+
+    pub fn offset_y(mut self, val: f32) -> Self {
+        self.offset_y = val;
+        self
+    }
+
+    pub fn items(mut self, items: &'a [Item]) -> Self {
+        self.items = items;
+        self
+    }
+
+    pub fn window_height(mut self, val: f32) -> Self {
+        self.window_height = val;
+        self
+    }
+
+    pub fn item_height(mut self, val: f32) -> Self {
+        self.item_height = val;
+        self
+    }
+
+    pub fn on_scroll(mut self, on_scroll: fn(scrollable::Viewport) -> Message) -> Self {
+        self.on_scroll = Some(on_scroll);
+        self
+    }
+
+    pub fn on_scroll_optional(
+        mut self,
+        on_scroll: Option<fn(scrollable::Viewport) -> Message>,
+    ) -> Self {
+        self.on_scroll = on_scroll;
+        self
+    }
+}
+
+impl<'a, Item, Message, View> From<List<'a, Item, Message, View>> for Element<'a, Message>
+where
+    Message: 'a + Clone,
+    View: for<'b> ViewItem<'b, Item, Message>,
+{
+    fn from(value: List<'a, Item, Message, View>) -> Self {
+        list_view(
+            value.items,
+            value.item_view,
+            value.window_height,
+            value.item_height,
+            value.offset_y,
+            value.on_scroll,
+        )
+        .into()
+    }
+}
+
+pub fn list<Item, Message, ItemView>(view: ItemView) -> List<'static, Item, Message, ItemView> {
+    List::new(view)
+}
 
 pub fn list_view<'a, Item, Message>(
     items: &'a [Item],
-    item_view: impl for<'b> Fn(&'b Item) -> Element<'b, Message>,
+    item_view: impl for<'b> ViewItem<'a, Item, Message>,
     window_height: f32,
     item_height: f32,
     offset_y: f32,
-    scroll_message: impl Fn(scrollable::Viewport) -> Message + 'a,
+    scroll_message: Option<impl Fn(scrollable::Viewport) -> Message + 'a>,
 ) -> Scrollable<'a, Message>
 where
     Message: Clone + 'a,
@@ -20,24 +97,42 @@ where
     let render_count = (visible_count + 2.0 * overscan)
         .min(items.len() as f32 - start_index)
         .floor();
+
     let items_view: Element<_> = keyed_column(
         items[start_index as usize..(start_index + render_count) as usize]
             .iter()
             .enumerate()
-            .map(|(i, val)| (i, item_view(val))),
+            .map(|(i, val)| {
+                (
+                    i,
+                    container(item_view.view(i, val)).height(item_height).into(),
+                )
+            }),
     )
     .width(Length::Fill)
     .into();
 
-    scrollable(
+    let mut s = scrollable(
         column![Space::with_height(start_index * item_height), items_view]
             .height(items.len() as f32 * item_height),
     )
-    .on_scroll(scroll_message)
-    .height(window_height)
+    .height(window_height);
+    if let Some(msg) = scroll_message {
+        s = s.on_scroll(msg)
+    }
+    s
 }
 
-pub trait ItemView<'a, Item, Message, Theme, Renderer> {
-    type Row;
-    fn view(&self, a: &'a Item) -> impl Into<Element<'a, Message, Theme, Renderer>>;
+pub trait ViewItem<'a, Item, Message> {
+    fn view(&self, index: usize, item: &'a Item) -> impl Into<Element<'a, Message>>;
+}
+
+impl<'a, T, State, Message> ViewItem<'a, State, Message> for T
+where
+    T: Fn(usize, &'a State) -> Element<'a, Message>,
+    State: 'static,
+{
+    fn view(&self, index: usize, state: &'a State) -> impl Into<Element<'a, Message>> {
+        self(index, state)
+    }
 }

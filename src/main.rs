@@ -1,11 +1,9 @@
 mod list;
 
 use iced::{
-    self, Color, Element, Length,
-    widget::{Column, Scrollable, Space, column, container, keyed_column, scrollable, text},
+    self, Element, Length,
+    widget::{Column, column, container, scrollable, text},
 };
-
-use crate::list::ItemView;
 
 fn main() -> iced::Result {
     iced::application("Virt list", Application::update, Application::view).run()
@@ -29,18 +27,16 @@ impl Application {
     }
 
     fn view(&self) -> Column<'_, Message> {
-        let v = list::list_view(
-            &self.items,
-            item_view,
-            500.0,
-            50.0,
-            self.offset_y,
-            Message::Scroll,
-        );
+        let content = list::list(item_view)
+            .items(&self.items)
+            .window_height(500.0)
+            .item_height(30.0)
+            .offset_y(self.offset_y)
+            .on_scroll(Message::Scroll);
         column![
             text(format!("offset y = {}", self.offset_y)),
             container(text("empty spacing")).style(container::rounded_box),
-            v
+            content,
         ]
     }
 }
@@ -64,6 +60,16 @@ struct MyItem {
     pub title: String,
 }
 
-fn item_view(item: &MyItem) -> Element<'_, Message> {
-    text(&item.title).into()
+fn item_view(index: usize, item: &MyItem) -> Element<'_, Message> {
+    let style = if index % 2 == 0 {
+        container::bordered_box
+    } else {
+        container::dark
+    };
+    container(text(&item.title))
+        // .padding(10)
+        .style(style)
+        .width(Length::Fill)
+        .center_y(Length::Fill)
+        .into()
 }
