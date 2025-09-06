@@ -3,9 +3,12 @@ mod table;
 
 use crate::table::table;
 use iced::{
-    self, Color, Element, Length, Task,
+    self, Border, Color, Element, Length, Task,
     border::Radius,
-    widget::{Column, checkbox, column, container, horizontal_rule, rule, scrollable, text},
+    widget::{
+        Column, TextInput, checkbox, column, container, horizontal_rule, rule, scrollable, text,
+        text_input,
+    },
 };
 
 fn main() -> iced::Result {
@@ -97,6 +100,13 @@ impl TodoCol {
     }
 }
 
+fn text_nonedit<'a, T: AsRef<str>>(val: T) -> TextInput<'a, Message> {
+    text_input("", val.as_ref()).style(|s, _s| text_input::Style {
+        border: Border::default().color(Color::from_rgba(0.0, 0.0, 0.0, 0.0)),
+        ..text_input::default(s, text_input::Status::Active)
+    })
+}
+
 impl<'a> table::TableColumn<'a, Todo, Message> for TodoCol {
     fn header(&self) -> impl Into<Element<'a, Message>> {
         container(column![
@@ -111,8 +121,8 @@ impl<'a> table::TableColumn<'a, Todo, Message> for TodoCol {
 
     fn cell(&self, row: &'a Todo, _idx: usize) -> impl Into<Element<'a, Message>> {
         let val: Element<'a, Message> = match self.name.as_str() {
-            "id" => text(row.id.to_string()).into(),
-            "title" => text(row.title.to_string()).into(),
+            "id" => text_nonedit(&row.id.to_string()).into(),
+            "title" => text_nonedit(&row.title).into(),
             "done" => checkbox("ok", row.done).into(),
             _ => text("undefined").into(),
         };
